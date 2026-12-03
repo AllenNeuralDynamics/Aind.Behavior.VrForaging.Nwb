@@ -328,9 +328,9 @@ class TestBuildEvents:
             )
         assert _of(events, "patch_enter")[["site_index", "block_index"]].isna().all().all()
 
-    def test_reward_probability_is_sampled_at_reward_else_choice(self):
+    def test_reward_probability_is_sampled_at_the_choice(self):
         probs = _of(_events(), "reward_probability")
-        assert probs.index.tolist() == [13.0, 32.0]
+        assert probs.index.tolist() == [12.0, 32.0]
         assert probs["reward_probability"].tolist() == [0.8, 0.4]
 
     def test_licks_tone_and_stops(self):

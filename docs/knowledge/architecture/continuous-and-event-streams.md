@@ -116,7 +116,7 @@ the site table, lickometer, hardware valve and `IsStopped` streams.
   `RewardSite`/`InterSite`/`InterPatch`/`PostPatch`; `Unspecified` emits nothing);
   odor onset from the site's `odor_onset_time` (**one row per active olfactometer
   channel**), odor offset from the next falling edge of `EndValve0`; tone at
-  `choice_cue_time`; `reward_probability` at the reward time, else the choice time;
+  `choice_cue_time`; `reward_probability` at the choice time (`choice_cue_time`);
   `stop_onset`/`stop_offset` for every `IsStopped` transition; licks are onsets.
 - **Every valve opening is a `reward` row.** `reward_source` is `manual` for the
   openings `parse_manual_water_delivery` recovers for `ForceGiveReward`, else

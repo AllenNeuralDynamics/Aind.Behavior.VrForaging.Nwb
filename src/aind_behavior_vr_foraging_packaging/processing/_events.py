@@ -160,13 +160,13 @@ def build_events(
     after = np.searchsorted(offsets, onsets, side="right")
     b.add(offsets[after[after < len(offsets)]], "odor_offset")
 
-    # Choice tone, and the reward probability (sampled at the reward, else when the choice was made).
-    choice = s["choice_cue_time"].notna().to_numpy()
-    b.add(s["choice_cue_time"].to_numpy(dtype=float)[choice], "tone")
-    when = s["reward_onset_time"].where(s["reward_onset_time"].notna(), s["choice_cue_time"]).to_numpy(dtype=float)
-    sampled = s["reward_probability"].notna().to_numpy() & ~np.isnan(when)
+    # Choice tone, and the reward probability, which is sampled at the choice.
+    choice_time = s["choice_cue_time"].to_numpy(dtype=float)
+    choice = ~np.isnan(choice_time)
+    b.add(choice_time[choice], "tone")
+    sampled = s["reward_probability"].notna().to_numpy() & choice
     b.add(
-        when[sampled],
+        choice_time[sampled],
         "reward_probability",
         reward_probability=s["reward_probability"].to_numpy(dtype=float)[sampled],
     )
