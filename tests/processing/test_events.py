@@ -232,7 +232,7 @@ def _sites() -> pd.DataFrame:
             "odor_onset_time": [nan, 10.5, nan, 30.5],
             "choice_cue_time": [nan, 12.0, nan, 32.0],
             "reward_onset_time": [nan, 13.0, nan, nan],
-            "reward_amount": [nan, 0.003, nan, nan],
+            "reward_amount": [nan, 5.0, nan, nan],
             "reward_probability": [nan, 0.8, nan, 0.4],
         }
     )
@@ -313,7 +313,7 @@ class TestBuildEvents:
 
     def test_reward_volume_is_cubic_meters_for_earned_only(self):
         rewards = _of(_events(), "reward")
-        assert rewards["reward_volume"].iloc[0] == pytest.approx(0.003e-6)
+        assert rewards["reward_volume"].iloc[0] == pytest.approx(5e-9)
         assert np.isnan(rewards["reward_volume"].iloc[1])
 
     def test_context_is_limited_to_what_the_events_annotation_references(self):

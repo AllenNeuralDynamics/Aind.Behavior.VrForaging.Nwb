@@ -123,7 +123,7 @@ the site table, lickometer, hardware valve and `IsStopped` streams.
   `earned`. `_helper.parse_manual_water_delivery` stays the **single source of truth**
   for forced rewards: `Site.has_forced_rewards` bins the same de-conflicted hardware
   times, so the site table and the events table cannot disagree. `reward_volume` is
-  `Site.reward_amount` (mL) converted to **m^3** (HED's only volume unit) for earned
+  `Site.reward_amount` (uL, per the task logic) converted to **m^3** (HED's only volume unit) for earned
   rewards; manual deliveries have no known volume and stay empty.
 - `nwbize()` builds a `pynwb.event.EventsTable` named `"events"` with
   `ndx_hed.utils.bids2nwb.get_events_table` from the sidecar: `event_type` and

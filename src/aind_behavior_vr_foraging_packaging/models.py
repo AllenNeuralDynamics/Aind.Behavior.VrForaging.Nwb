@@ -23,14 +23,14 @@ class Site(BaseModel):
         default=None, description="Time of odor onset. Will be null if no odor was delivered. (unit: second)"
     )
     reward_onset_time: float | None = Field(default=None, description="Time when reward was delivered. (unit: second)")
-    reward_amount: float | None = Field(default=None, description="Amount of reward delivered. (unit: milliliter)")
+    reward_amount: float | None = Field(default=None, description="Amount of reward delivered. (unit: microliter)")
     reward_probability: float | None = Field(
         default=None,
         description="Reward probability at the time of the reward delivery. Will be null if the reward is not sampled (e.g. has_choice is False). (unit: percentage)",
     )
     reward_available: float | None = Field(
         default=None,
-        description="Reward left at the time of reward delivery. Will be null if the reward is not sampled (e.g. has_choice is False). (unit: milliliter)",
+        description="Reward left at the time of reward delivery. Will be null if the reward is not sampled (e.g. has_choice is False). (unit: microliter)",
     )
     has_reward: bool | None = Field(default=None, description="Boolean whether reward was delivered, bool.")
     has_forced_rewards: bool = Field(

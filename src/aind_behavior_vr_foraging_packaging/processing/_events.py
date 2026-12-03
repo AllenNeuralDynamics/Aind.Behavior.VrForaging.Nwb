@@ -42,8 +42,9 @@ _SITE_EVENTS: dict[str, tuple[str, str]] = {
     "PostPatch": ("post_patch_enter", "post_patch_exit"),
 }
 
-#: ``Site.reward_amount`` is in milliliters; the events table (and its HED annotation) uses cubic meters.
-_ML_TO_M3 = 1e-6
+#: ``Site.reward_amount`` is in microliters (the task logic's ``amount`` is in uL); the events table (and its HED
+#: annotation) uses cubic meters, HED's only volume unit.
+_UL_TO_M3 = 1e-9
 
 
 def load_events_sidecar() -> dict[str, t.Any]:
@@ -175,7 +176,7 @@ def build_events(
     valve = np.asarray(list(valve_opens), dtype=float)
     manual = np.isin(valve, np.asarray(list(manual_valve_opens), dtype=float))
     volume_by_time = {
-        float(time): float(amount) * _ML_TO_M3
+        float(time): float(amount) * _UL_TO_M3
         for time, amount in zip(s["reward_onset_time"], s["reward_amount"], strict=True)
         if pd.notna(time) and pd.notna(amount)
     }
