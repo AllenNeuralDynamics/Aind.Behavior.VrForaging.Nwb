@@ -32,6 +32,8 @@ dependencies = [
     "scipy",
     "pydantic-settings",
     "aind-nwb-utils>=0.2.9",
+    "ndx-hed>=0.3.0",
+    "hedtools>=1.3.0",
 ]
 
 [project.urls]

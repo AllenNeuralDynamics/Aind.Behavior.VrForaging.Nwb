@@ -3,6 +3,19 @@
 Chronological history of changes to this knowledge bundle, newest first.
 Add an entry here whenever you add, remove, or materially revise a concept.
 
+## 2026-12-03 (unified HED-annotated events table)
+
+* **Architecture**: `EventsProcessor` is replaced by a unified events table of
+  the task's behavioral events (site/patch/block enter/exit, odor, reward, lick,
+  tone, stops, reward probability), built from the site table, licks, valve and
+  `IsStopped` streams. The old `ManualWaterDelivery`/`event_name`/`data` shape
+  is gone; manual and earned water are both `reward` rows, told apart by
+  `reward_source`. New `nwb_file/events_sidecar.json` is the single source for
+  descriptions and HED; `nwbize()` writes an `EventsTable` with `MeaningsTable`s
+  and a `HedLabMetaData` via `ndx-hed` (new dependency, with `hedtools`). Adds
+  `post_patch_enter/exit`. Trials-table column descriptions now come from the
+  `Site` model. See [continuous-and-event-streams.md](architecture/continuous-and-event-streams.md).
+
 ## 2026-09-25 (aggregated tables sorted by `session_id`, bounded row groups)
 
 * **Architecture**: [batch.md](architecture/batch.md) gains a *File layout*

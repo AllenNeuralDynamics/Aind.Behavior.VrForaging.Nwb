@@ -94,40 +94,52 @@ streams into a single tall table: columns `event_name` (str) and `data`
 
 # EventsProcessor
 
-`output_name = "events"`. Same tall shape as `SoftwareEventsProcessor`
-(`event_name`, `data`, indexed by `timestamp`), but for events that are
-**derived** from one or more underlying streams rather than a straight
-passthrough of a single raw stream.
+`output_name = "events"`. One tall table of the task's behavioral events, one row
+per event, described by the sidecar `nwb_file/events_sidecar.json` (the event
+vocabulary, per-level descriptions, and HED annotations). Unlike
+`SoftwareEventsProcessor` (a passthrough of raw streams) it is **derived** from
+the site table, lickometer, hardware valve and `IsStopped` streams.
 
-- Sources are registered in the `_EVENT_SOURCES` class-level list as
-  `(event_name, callable)` pairs; each takes `dataset` and returns a
-  `data`-column `DataFrame` indexed by timestamp. `_compute()` iterates the
-  list, tags each source's rows with its `event_name`, and concatenates.
-  Adding a new derived event is a self-contained addition: write one function,
-  append one tuple.
-- A source that raises **propagates**, under either `strict_parsing` value. Each
-  source owns its own expected-absence handling: when the streams it needs are
-  not part of this dataset's schema version it returns an empty frame (as
-  `parse_manual_water_delivery` does via `except (KeyError, FileNotFoundError)`),
-  so anything it raises is a real failure. Isolating one bad source from the rest
-  of the run is the driver's job, not the processor's — see
+- Columns: `event_type` (a sidecar level) plus `site_index`, `patch_index`,
+  `block_index`, `odor_id`, `concentration`, `reward_volume`,
+  `reward_probability`, `reward_source`. A context column is filled only where
+  that event's own HED annotation references it (site events get `site_index`,
+  patch events `patch_index`, `odor_onset` gets `odor_id`/`concentration`, ...):
+  events sharing a timestamp are validated as one HED string, so an index repeated
+  across simultaneous events is a repeated tag group. Join to the trials table by
+  time for the rest. Index columns are floats so they can be NaN.
+- `build_events()` is a pure function of already-parsed streams (testable without a
+  dataset); `_compute()` gathers them: the site table (`resolve_site_table_processor`),
+  `LicksProcessor`, `parse_water_delivery`, `parse_manual_water_delivery`,
+  `parse_odor_offset` and `parse_stop_edges`.
+- Event sources: site/patch/block enter/exit from the site rows (`site_label` ->
+  `RewardSite`/`InterSite`/`InterPatch`/`PostPatch`; `Unspecified` emits nothing);
+  odor onset from the site's `odor_onset_time` (**one row per active olfactometer
+  channel**), odor offset from the next falling edge of `EndValve0`; tone at
+  `choice_cue_time`; `reward_probability` at the reward time, else the choice time;
+  `stop_onset`/`stop_offset` for every `IsStopped` transition; licks are onsets.
+- **Every valve opening is a `reward` row.** `reward_source` is `manual` for the
+  openings `parse_manual_water_delivery` recovers for `ForceGiveReward`, else
+  `earned`. `_helper.parse_manual_water_delivery` stays the **single source of truth**
+  for forced rewards: `Site.has_forced_rewards` bins the same de-conflicted hardware
+  times, so the site table and the events table cannot disagree. `reward_volume` is
+  `Site.reward_amount` (mL) converted to **m^3** (HED's only volume unit) for earned
+  rewards; manual deliveries have no known volume and stay empty.
+- `nwbize()` builds a `pynwb.event.EventsTable` named `"events"` with
+  `ndx_hed.utils.bids2nwb.get_events_table` from the sidecar: `event_type` and
+  `reward_source` get a `MeaningsTable` (descriptions plus a per-level `HED`
+  column), numeric columns get `HedValueVector` templates, and the schema version
+  (`HED_SCHEMA_VERSION`, 8.4.0) and definitions live in a `HedLabMetaData`. The
+  tall frame's index becomes the required `timestamp` column. No table when there
+  are no events.
+- **Known limitation:** HED allows one `Onset` per definition per timestamp, so an odor
+  *mixture* (several active channels, one row each) fails HED validation
+  (`TEMPORAL_TAG_ERROR`); single-odor sites validate. Pinned by a strict xfail in
+  `tests/processing/test_events.py`.
+- Legacy (`< 0.6.0`) datasets go through the legacy site-table processor and are
+  untested for events.
+- A source that raises **propagates**; see
   [error-policy.md](../conventions/error-policy.md).
-- Current source: `ManualWaterDelivery` — `ForceGiveReward` (forced/manual
-  reward) events, re-timestamped to their recovered hardware valve-open time by
-  `_helper.parse_manual_water_delivery`. `GiveReward` deliveries claim their
-  nearest valve open first; each `ForceGiveReward` is then matched to its
-  nearest remaining one via `_helper.nearest_positions`.
-  `_helper.parse_manual_water_delivery` is the **single source of truth** for
-  forced rewards: `SiteTableProcessor.Site.has_forced_rewards` (see
-  [site-table.md](site-table.md)) derives its per-site boolean by
-  `slice_by_index`-ing these same de-conflicted hardware times, so the site
-  table and the events table can never disagree.
-- `nwbize()` writes the tall `compute()` frame into a `pynwb.event.EventsTable`
-  (named `"events"`) via `NWBFile.add_events_table`: the index becomes the required
-  `timestamp` column, and `event_name`/`data` become columns (`data`
-  JSON-serialized). No table is added when there are no derived events. This is
-  the NWB home for the exact forced-reward times, so the site table needs only
-  a boolean and stays free of ragged columns.
 
 # Legacy variants
 

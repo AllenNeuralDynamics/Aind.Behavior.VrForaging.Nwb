@@ -466,7 +466,8 @@ class SiteTableProcessor(AbstractProcessor):
         for col in df.columns:
             if col in ("start_time", "stop_time"):
                 continue
-            nwb_file.add_trial_column(name=col, description=col)
+            field = Site.model_fields.get(col)
+            nwb_file.add_trial_column(name=col, description=(field.description if field else None) or col)
         for _, row in df.iterrows():
             trial = {k: (np.nan if v is None else v) for k, v in row.to_dict().items()}
             nwb_file.add_trial(**trial)

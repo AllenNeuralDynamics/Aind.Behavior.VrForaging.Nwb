@@ -7,7 +7,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aind_behavior_vr_foraging_packaging.processing._events import EventsProcessor
+from aind_behavior_vr_foraging_packaging.processing._events import (
+    EVENT_COLUMNS,
+    EventsProcessor,
+    build_events,
+    load_events_sidecar,
+)
 from aind_behavior_vr_foraging_packaging.processing._helper import (
     nearest_positions,
     parse_force_reward,
@@ -207,84 +212,197 @@ class TestManualWaterDelivery:
         assert list(result.columns) == ["data"]
 
 
-class TestEventsCompute:
-    """_compute() iterates _EVENT_SOURCES, tags each source's rows with its event_name, and concatenates."""
+# ---------------------------------------------------------------------------
+# Unified events table
+# ---------------------------------------------------------------------------
 
-    def test_concatenates_sources_sorted_by_timestamp(self, monkeypatch):
-        proc = _make_processor()
-        sources = [
-            ("B", lambda ds: pd.DataFrame({"data": ["b"]}, index=[5.0])),
-            ("A", lambda ds: pd.DataFrame({"data": ["a1", "a2"]}, index=[1.0, 3.0])),
-        ]
-        monkeypatch.setattr(EventsProcessor, "_EVENT_SOURCES", sources)
-        df = proc.compute()
-        assert list(df.index) == [1.0, 3.0, 5.0]
-        assert list(df["event_name"]) == ["A", "A", "B"]
-        assert list(df["data"]) == ["a1", "a2", "b"]
-        assert df.index.name == "timestamp"
 
-    def test_empty_source_is_skipped(self, monkeypatch):
-        proc = _make_processor()
-        monkeypatch.setattr(EventsProcessor, "_EVENT_SOURCES", [("Empty", lambda ds: pd.DataFrame(columns=["data"]))])
-        df = proc.compute()
-        assert df.empty
-        assert df.index.name == "timestamp"
+def _sites() -> pd.DataFrame:
+    """Four sites in one patch and block: inter-patch, reward site, inter-site, reward site."""
+    nan = np.nan
+    return pd.DataFrame(
+        {
+            "start_time": [0.0, 10.0, 20.0, 30.0],
+            "stop_time": [10.0, 20.0, 30.0, 40.0],
+            "site_label": ["InterPatch", "RewardSite", "InterSite", "RewardSite"],
+            "site_index": [0, 1, 2, 3],
+            "patch_index": [0, 0, 0, 0],
+            "block_index": [0, 0, 0, 0],
+            "odor_concentration": [[0.0, 0.0, 0.0], [100.0, 0.0, 25.0], [0.0, 0.0, 0.0], [0.0, 50.0, 0.0]],
+            "odor_onset_time": [nan, 10.5, nan, 30.5],
+            "choice_cue_time": [nan, 12.0, nan, 32.0],
+            "reward_onset_time": [nan, 13.0, nan, nan],
+            "reward_amount": [nan, 0.003, nan, nan],
+            "reward_probability": [nan, 0.8, nan, 0.4],
+        }
+    )
 
-    def test_no_sources_returns_empty(self, monkeypatch):
-        proc = _make_processor()
-        monkeypatch.setattr(EventsProcessor, "_EVENT_SOURCES", [])
-        df = proc.compute()
-        assert df.empty
-        assert set(df.columns) == {"event_name", "data"}
 
-    @pytest.mark.parametrize("strict_parsing", [False, True])
-    def test_failing_source_propagates_regardless_of_flag(self, monkeypatch, strict_parsing):
-        """An exception from a source is a real failure, not a known data anomaly.
+def _single_odor_sites() -> pd.DataFrame:
+    sites = _sites()
+    sites.at[1, "odor_concentration"] = [100.0, 0.0, 0.0]
+    return sites
 
-        ``strict_parsing`` governs *named* data anomalies only. A source that raises
-        has hit a bug or a corrupt file, and must never be silently skipped — doing so
-        drops the event type from the output while the pipeline still reports success.
-        Expected absence is the source's own job to handle by returning an empty frame.
-        """
-        proc = _make_processor(strict_parsing=strict_parsing)
 
-        def _boom(ds):
-            raise ValueError("no stream")
+def _events(sites: pd.DataFrame | None = None, **kwargs) -> pd.DataFrame:
+    defaults = {
+        "lick_onsets": [12.5],
+        "valve_opens": [13.0, 25.0],
+        "manual_valve_opens": [25.0],
+        "odor_offsets": [11.5, 31.5],
+        "stop_onsets": [11.8],
+        "stop_offsets": [14.0],
+    }
+    return build_events(_sites() if sites is None else sites, **{**defaults, **kwargs})
 
-        sources = [("Broken", _boom), ("Ok", lambda ds: pd.DataFrame({"data": ["x"]}, index=[1.0]))]
-        monkeypatch.setattr(EventsProcessor, "_EVENT_SOURCES", sources)
-        with pytest.raises(ValueError, match="no stream"):
-            proc.compute()
 
+def _of(events: pd.DataFrame, event_type: str) -> pd.DataFrame:
+    return events[events["event_type"] == event_type]
+
+
+class TestBuildEvents:
+    def test_columns_and_sorted_index(self):
+        events = _events()
+        assert list(events.columns) == list(EVENT_COLUMNS)
+        assert events.index.name == "timestamp"
+        assert events.index.is_monotonic_increasing
+
+    def test_site_events_follow_label(self):
+        events = _events()
+        assert _of(events, "reward_site_enter").index.tolist() == [10.0, 30.0]
+        assert _of(events, "reward_site_exit").index.tolist() == [20.0, 40.0]
+        assert _of(events, "inter_site_enter").index.tolist() == [20.0]
+        assert _of(events, "inter_patch_enter").index.tolist() == [0.0]
+        assert _of(events, "reward_site_enter")["site_index"].tolist() == [1, 3]
+
+    def test_post_patch_label_emits_post_patch_events(self):
+        sites = _sites()
+        sites.loc[2, "site_label"] = "PostPatch"
+        events = build_events(sites)
+        assert _of(events, "post_patch_enter").index.tolist() == [20.0]
+        assert _of(events, "post_patch_exit").index.tolist() == [30.0]
+
+    def test_unspecified_label_emits_no_site_events(self):
+        sites = _sites()
+        sites["site_label"] = "Unspecified"
+        events = build_events(sites)
+        assert not events["event_type"].str.endswith(("_site_enter", "_site_exit")).any()
+        assert not events["event_type"].isin(["inter_patch_enter", "post_patch_enter"]).any()
+
+    def test_patch_and_block_span_their_sites(self):
+        events = _events()
+        assert _of(events, "patch_enter").index.tolist() == [0.0]
+        assert _of(events, "patch_exit").index.tolist() == [40.0]
+        assert _of(events, "block_onset").index.tolist() == [0.0]
+        assert _of(events, "block_offset").index.tolist() == [40.0]
+
+    def test_odor_mixture_gives_one_onset_row_per_active_channel(self):
+        onsets = _of(_events(), "odor_onset")
+        site1 = onsets.loc[10.5]
+        assert len(site1) == 2
+        assert sorted(zip(site1["odor_id"], site1["concentration"], strict=True)) == [(0.0, 100.0), (2.0, 25.0)]
+
+    def test_odor_offset_is_the_next_valve_closing(self):
+        offsets = _of(_events(), "odor_offset")
+        assert offsets.index.tolist() == [11.5, 31.5]
+
+    def test_every_valve_opening_is_a_reward_with_its_source(self):
+        rewards = _of(_events(), "reward")
+        assert rewards.index.tolist() == [13.0, 25.0]
+        assert rewards["reward_source"].tolist() == ["earned", "manual"]
+
+    def test_reward_volume_is_cubic_meters_for_earned_only(self):
+        rewards = _of(_events(), "reward")
+        assert rewards["reward_volume"].iloc[0] == pytest.approx(0.003e-6)
+        assert np.isnan(rewards["reward_volume"].iloc[1])
+
+    def test_context_is_limited_to_what_the_events_annotation_references(self):
+        # Simultaneous events are validated as one HED string, so indices are not repeated across them.
+        events = _events()
+        for event_type in ("reward", "lick", "tone", "stop_onset", "odor_offset"):
+            assert (
+                events.loc[events["event_type"] == event_type, ["site_index", "patch_index", "block_index"]]
+                .isna()
+                .all()
+                .all()
+            )
+        assert _of(events, "patch_enter")[["site_index", "block_index"]].isna().all().all()
+
+    def test_reward_probability_is_sampled_at_reward_else_choice(self):
+        probs = _of(_events(), "reward_probability")
+        assert probs.index.tolist() == [13.0, 32.0]
+        assert probs["reward_probability"].tolist() == [0.8, 0.4]
+
+    def test_licks_tone_and_stops(self):
+        events = _events()
+        assert _of(events, "lick").index.tolist() == [12.5]
+        assert _of(events, "tone").index.tolist() == [12.0, 32.0]
+        assert _of(events, "stop_onset").index.tolist() == [11.8]
+        assert _of(events, "stop_offset").index.tolist() == [14.0]
+
+    def test_empty_sites_give_empty_frame_with_columns(self):
+        events = build_events(_sites().iloc[0:0])
+        assert events.empty
+        assert list(events.columns) == list(EVENT_COLUMNS)
+
+    def test_event_types_are_all_in_the_sidecar(self):
+        levels = set(load_events_sidecar()["event_type"]["Levels"])
+        assert set(_events()["event_type"]) <= levels
+
+
+class TestEventsProcessor:
     def test_output_name_is_events(self):
-        proc = EventsProcessor.__new__(EventsProcessor)
-        assert proc.output_name == "events"
+        assert EventsProcessor.__new__(EventsProcessor).output_name == "events"
 
 
 class TestEventsNwbize:
-    """nwbize() writes the tall compute() frame into a pynwb.event EventsTable."""
+    """The events land in the file as an EventsTable, with meanings tables and HED that validate."""
 
-    def test_writes_events_table(self, monkeypatch):
-        proc = _make_processor()
-        monkeypatch.setattr(
-            EventsProcessor,
-            "_EVENT_SOURCES",
-            [("ManualWaterDelivery", lambda ds: pd.DataFrame({"data": [0.002, 0.002]}, index=[1.0, 2.5]))],
+    @staticmethod
+    def _run(monkeypatch, events: pd.DataFrame | None = None):
+        events = _events(_single_odor_sites()) if events is None else events
+        import datetime
+
+        from pynwb import NWBFile
+
+        monkeypatch.setattr(EventsProcessor, "compute", lambda self: events)
+        nwb = NWBFile(  # ty: ignore[abstract-class-instantiation]
+            session_description="test", identifier="test", session_start_time=datetime.datetime.now(datetime.UTC)
         )
-        nwb_file = MagicMock()
-        proc.nwbize(nwb_file)
+        return _make_processor().nwbize(nwb)
 
-        nwb_file.add_events_table.assert_called_once()
-        table = nwb_file.add_events_table.call_args.args[0]
-        frame = table.to_dataframe()
-        assert frame["timestamp"].tolist() == [1.0, 2.5]
-        assert frame["event_name"].tolist() == ["ManualWaterDelivery", "ManualWaterDelivery"]
-        # data is JSON-serialized to stay within NWB string dtypes
-        assert frame["data"].tolist() == ["0.002", "0.002"]
+    def test_writes_events_table_with_meanings(self, monkeypatch):
+        nwb = self._run(monkeypatch)
+        table = nwb.events["events"]
+        assert len(table) == len(_events(_single_odor_sites()))
+        assert set(table.colnames) >= {"event_type", "reward_source", "site_index", "reward_volume"}
+        meanings = table.get_meanings_for_column("event_type")
+        assert "post_patch_enter" in meanings["value"][:]
+        assert "HED" in meanings.colnames
+
+    def test_hed_metadata_carries_version_and_definitions(self, monkeypatch):
+        hed = self._run(monkeypatch).lab_meta_data["hed_schema"]
+        assert hed.hed_schema_version == "8.4.0"
+        assert "definition/post-patch-in" in hed.definitions.lower()
+
+    def test_hed_annotations_validate(self, monkeypatch):
+        from ndx_hed.utils.hed_nwb_validator import HedNWBValidator
+
+        nwb = self._run(monkeypatch)
+        issues = HedNWBValidator(nwb.lab_meta_data["hed_schema"]).validate_table(nwb.events["events"])
+        assert [i for i in issues if "warning" not in str(i).lower()] == []
+
+    @pytest.mark.xfail(
+        reason="HED allows one Onset per definition per timestamp, but a mixture emits one odor_onset per channel",
+        strict=True,
+    )
+    def test_odor_mixture_validates(self, monkeypatch):
+        from ndx_hed.utils.hed_nwb_validator import HedNWBValidator
+
+        nwb = self._run(monkeypatch, _events())
+        issues = HedNWBValidator(nwb.lab_meta_data["hed_schema"]).validate_table(nwb.events["events"])
+        assert [i for i in issues if "warning" not in str(i).lower()] == []
 
     def test_no_events_adds_no_table(self, monkeypatch):
-        proc = _make_processor()
-        monkeypatch.setattr(EventsProcessor, "_EVENT_SOURCES", [])
-        nwb_file = MagicMock()
-        proc.nwbize(nwb_file)
-        nwb_file.add_events_table.assert_not_called()
+        nwb = self._run(monkeypatch, build_events(_sites().iloc[0:0]))
+        assert len(nwb.events) == 0

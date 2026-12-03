@@ -35,7 +35,7 @@ class Site(BaseModel):
     has_reward: bool | None = Field(default=None, description="Boolean whether reward was delivered, bool.")
     has_forced_rewards: bool = Field(
         default=False,
-        description="Whether a forced/manual reward was delivered in this site interval. See events table (event_name='ManualWaterDelivery') for exact times.",
+        description="Whether a forced/manual reward was delivered in this site interval. See the events table (event_type='reward', reward_source='manual') for exact times.",
     )
     choice_cue_time: float | None = Field(
         default=None,

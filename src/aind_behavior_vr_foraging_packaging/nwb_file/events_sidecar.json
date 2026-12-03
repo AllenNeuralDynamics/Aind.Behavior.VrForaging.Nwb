@@ -1,0 +1,93 @@
+{
+  "event_type": {
+    "Description": "Type of behavioral event in the virtual foraging task",
+    "Levels": {
+      "reward_site_enter": "The time when the mouse enters a virtual location where rewards are potentially available.",
+      "reward_site_exit": "The time when the mouse exits a virtual location where rewards are potentially available.",
+      "odor_onset": "The onset of the odor that is presented for every reward site.",
+      "odor_offset": "The offset of the odor that is presented for every reward site.",
+      "reward": "Water reward that motivates mice to run down the virtual environment.",
+      "lick": "Time when mouse licks the lick spout.",
+      "tone": "Auditory cue that indicates to the mouse that it has fulfilled the stop criteria to collect potential rewards.",
+      "patch_enter": "Time when the mouse enters the virtual location of a new patch.",
+      "patch_exit": "Time when the mouse exits the virtual location of a new patch.",
+      "block_onset": "Time block when experimental statistics in the session is changed.",
+      "block_offset": "The offset of the time block when experimental statistics in the session were changed.",
+      "inter_site_enter": "Time when the mouse enters the virtual location of an inter-site (between reward sites).",
+      "inter_site_exit": "Time when the mouse exits the virtual location of an inter-site (between reward sites).",
+      "inter_patch_enter": "Time when the mouse enters the virtual location of an inter-patch (between patches).",
+      "inter_patch_exit": "Time when the mouse exits the virtual location of an inter-patch (between patches).",
+      "post_patch_enter": "Time when the mouse enters the virtual location rendered after leaving a patch (post-patch).",
+      "post_patch_exit": "Time when the mouse exits the virtual location rendered after leaving a patch (post-patch).",
+      "reward_probability": "The probability of reward when the reward curve is sampled by the task logic (mouse stops, waits, etc.) to decide whether a reward will be delivered or not.",
+      "stop_onset": "When the velocity of the mouse slows to the stop threshold of velocity.",
+      "stop_offset": "When the velocity of the mouse exceeds the stop threshold."
+    },
+    "HED": {
+      "reward_site_enter": "Agent-action, ((Animal-agent, Experiment-participant), (Move, (Within, (Virtual-world, {site_index}))))",
+      "reward_site_exit": "Agent-action, ((Animal-agent, Experiment-participant), (Move, (Outside-of, (Virtual-world, {site_index}))))",
+      "odor_onset": "(Def/Odor-presentation, (Sensory-event, Olfactory-presentation, {odor_id}, {concentration}), Onset)",
+      "odor_offset": "(Def/Odor-presentation, Offset)",
+      "reward": "Sensory-event, Gustatory-presentation, (Ingestible-object/Water, Reward), {reward_volume}",
+      "lick": "Agent-action, (Animal-agent, (Move, Tongue), Description/Lick)",
+      "tone": "Sensory-event, Cue, Auditory-presentation, Tone",
+      "patch_enter": "(Def/Patch-in, (Agent-action, ((Animal-agent, Experiment-participant), (Move, (Within, (Virtual-world, {patch_index}))))), Onset)",
+      "patch_exit": "(Def/Patch-in, Offset)",
+      "block_onset": "(Def/Block, (Experiment-structure, {block_index}), Onset)",
+      "block_offset": "(Def/Block, Offset)",
+      "inter_site_enter": "(Def/Inter-site-in, (Agent-action, ((Animal-agent, Experiment-participant), (Move, (Within, (Virtual-world, {site_index}))))), Onset)",
+      "inter_site_exit": "(Def/Inter-site-in, Offset)",
+      "inter_patch_enter": "(Def/Inter-patch-in, (Agent-action, ((Animal-agent, Experiment-participant), (Move, (Within, (Virtual-world, {patch_index}))))), Onset)",
+      "inter_patch_exit": "(Def/Inter-patch-in, Offset)",
+      "post_patch_enter": "(Def/Post-patch-in, (Agent-action, ((Animal-agent, Experiment-participant), (Move, (Within, (Virtual-world, {patch_index}))))), Onset)",
+      "post_patch_exit": "(Def/Post-patch-in, Offset)",
+      "reward_probability": "Measurement-event, {reward_probability}",
+      "stop_onset": "(Def/Stop, (Agent-action, (Animal-agent, Experiment-participant, Description/Movement-stop)), Onset)",
+      "stop_offset": "(Def/Stop, Offset)"
+    }
+  },
+  "site_index": {
+    "Description": "Index identifier of the reward site in the virtual environment",
+    "HED": "Id/#"
+  },
+  "patch_index": {
+    "Description": "Index identifier of the patch in the virtual environment",
+    "HED": "Id/#"
+  },
+  "block_index": {
+    "Description": "Integer identifier of the experimental block within the session",
+    "HED": "Id/#"
+  },
+  "odor_id": {
+    "Description": "Identifier of the odor stimulus presented at the reward site",
+    "HED": "Id/#"
+  },
+  "concentration": {
+    "Description": "Concentration level of the odor stimulus presented at the reward site",
+    "HED": "(Parameter-label/Odor-concentration, Parameter-value/#)"
+  },
+  "reward_volume": {
+    "Description": "Volume of water reward delivered to the mouse (in m^3; 1 uL = 1e-9 m^3)",
+    "HED": "Volume/# m^3"
+  },
+  "reward_probability": {
+    "Description": "Probability of a reward delivered within a site",
+    "HED": "(Reward, Probability/#)"
+  },
+  "reward_source": {
+    "Description": "What triggered a water delivery: the task logic after the mouse earned it, or the experimenter manually",
+    "Levels": {
+      "earned": "Water delivered automatically by the task logic when the mouse earned a reward.",
+      "manual": "Water delivered manually by the experimenter (ForceGiveReward)."
+    },
+    "HED": {
+      "earned": "(Animal-agent, Experiment-participant)",
+      "manual": "(Human-agent, Experimenter)"
+    }
+  },
+  "hed_defs": {
+    "HED": {
+      "alldefs": "(Definition/Odor-presentation), (Definition/Block), (Definition/Stop), (Definition/Patch-in), (Definition/Inter-site-in), (Definition/Inter-patch-in), (Definition/Post-patch-in)"
+    }
+  }
+}

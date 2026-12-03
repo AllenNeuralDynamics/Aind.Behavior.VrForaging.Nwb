@@ -61,6 +61,40 @@ def parse_force_reward(dataset: contraqctor.contract.Dataset) -> pd.DataFrame:
     return force_reward
 
 
+def parse_odor_offset(dataset: contraqctor.contract.Dataset) -> pd.Series:
+    """Odor valve closing times: the falling edges of ``HarpOlfactometer/EndValveState`` ``EndValve0``.
+
+    The counterpart of the rising edge ``SiteTableProcessor`` reads as odor onset. Empty when the
+    stream is not declared or has no data.
+    """
+    try:
+        stream = dataset.at("Behavior").at("HarpOlfactometer").load().at("EndValveState").load()
+    except (KeyError, FileNotFoundError):
+        return pd.Series(dtype=float)
+    if not stream.has_data:
+        return pd.Series(dtype=float)
+    valve = stream.data
+    valve = valve[valve["MessageType"] == "WRITE"]["EndValve0"].astype(bool)
+    return valve[(~valve) & valve.shift(1, fill_value=False)]
+
+
+def parse_stop_edges(dataset: contraqctor.contract.Dataset) -> tuple[pd.Index, pd.Index]:
+    """Times the mouse started and stopped being stopped: rising and falling edges of ``OperationControl/IsStopped``.
+
+    Both empty when the stream is not declared or has no data.
+    """
+    empty = pd.Index([], dtype=float)
+    try:
+        stream = dataset.at("Behavior").at("OperationControl").at("IsStopped").load()
+    except (KeyError, FileNotFoundError):
+        return empty, empty
+    if not stream.has_data:
+        return empty, empty
+    stopped = stream.data["IsStopped"].astype(bool)
+    previous = stopped.shift(1, fill_value=False)
+    return stopped.index[stopped & ~previous], stopped.index[~stopped & previous]
+
+
 def nearest_positions(sorted_values: np.ndarray, query: np.ndarray) -> np.ndarray:
     """Position in ``sorted_values`` (ascending, non-empty) nearest each ``query``; ties go earlier."""
     right = np.searchsorted(sorted_values, query, side="left")
@@ -76,8 +110,8 @@ def parse_manual_water_delivery(dataset: contraqctor.contract.Dataset) -> pd.Dat
     ``GiveReward`` deliveries claim their nearest valve open; each ``ForceGiveReward`` is then
     matched to its nearest remaining one, recovering a hardware time for the software event.
 
-    This is the single source of truth for forced/manual rewards: :class:`EventsProcessor` emits
-    these rows as ``ManualWaterDelivery`` events, and :class:`SiteTableProcessor` derives
+    This is the single source of truth for forced/manual rewards: :class:`EventsProcessor` flags
+    these valve openings as ``reward_source == "manual"`` reward events, and :class:`SiteTableProcessor` derives
     ``Site.has_forced_rewards`` by binning these hardware times into site intervals. Returns a
     ``data``-column frame indexed by hardware valve-open time (harp seconds), or an empty frame
     when there are no forced rewards / no valve openings to match.
